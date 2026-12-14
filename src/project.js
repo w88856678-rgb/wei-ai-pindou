@@ -1,4 +1,4 @@
-import { paletteVersion } from './palette.js';
+import { completePalette, paletteVersion } from './palette.js';
 export const autosaveKey = 'perler-beads-generator:draft';
 export function createProject(width = 52, height = 52, name = 'Untitled Pattern') {
     const now = new Date().toISOString();
@@ -93,6 +93,44 @@ export function composeVisibleCells(layers, width, height) {
         });
     }
     return result;
+}
+const knownColors = new Set(completePalette.map(color => color.id));
+
+// Inspect file imports before changing the editor, history or local storage.
+export function inspectBackup(input) {
+    const { width, height, layers, cells, boardSettings, settings } = input ?? {};
+    const validSize = n => Number.isSafeInteger(n) && n > 0 && n <= 180;
+    if (!validSize(width) || !validSize(height)) return null;
+    if (layers != null && !Array.isArray(layers)) return null;
+    if (input.name != null && typeof input.name !== 'string') return null;
+    for (const config of [boardSettings, settings]) {
+        if (config != null && (typeof config !== 'object' || Array.isArray(config))) return null;
+    }
+    for (const size of [boardSettings?.boardWidth, boardSettings?.boardHeight]) {
+        if (size !== undefined && !validSize(size)) return null;
+    }
+    const validGrid = grid => Array.isArray(grid) && grid.length === width * height &&
+        grid.every(cell => cell === null || knownColors.has(cell));
+    const legacy = !layers?.length;
+    if (legacy ? !validGrid(cells) : cells !== undefined && !validGrid(cells)) return null;
+    if (!legacy) {
+        const ids = new Set();
+        for (const layer of layers) {
+            if (typeof layer?.id !== 'string' || !layer.id.trim() || ids.has(layer.id) ||
+                typeof layer.name !== 'string' || !validGrid(layer.cells)) return null;
+            if (['visible', 'locked', 'includeInUsage'].some(key =>
+                layer[key] !== undefined && typeof layer[key] !== 'boolean')) return null;
+            ids.add(layer.id);
+        }
+    }
+    const source = legacy ? input : { ...input, layers: layers.map(layer => ({
+        visible: true, locked: false, includeInUsage: true, opacity: 1, ...layer,
+    })) };
+    const project = normalizeProject(source);
+    const colors = new Set(project.layers.flatMap(layer => layer.cells.filter(Boolean)));
+    // A nonempty composite with no corresponding layer data is not a safe backup.
+    if (cells?.some(Boolean) && !project.cells.some(Boolean)) return null;
+    return { project, colorCount: colors.size };
 }
 export function normalizeProject(project) {
     const width = Number.isFinite(project.width) ? project.width : 29;

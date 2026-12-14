@@ -3,7 +3,7 @@ import ThreePreview from './ThreePreview.js';
 import { downloadPrintPdf, downloadPrintPng, downloadProjectJson, downloadUsageWorkbook } from './exporters.js';
 import { imageFileToBeads } from './imageToBeads.js';
 import { basicPalette, colorDistance, completePalette, getColor, nearestPaletteColor } from './palette.js';
-import { composeVisibleCells, createLayer, createProject, loadDraft, normalizeProject, saveDraft, withCells, withLayers } from './project.js';
+import { composeVisibleCells, createLayer, createProject, inspectBackup, loadDraft, saveDraft, withCells, withLayers } from './project.js';
 import { findIsolatedBeads, summarizeUsage } from './usage.js';
 const { useEffect, useMemo, useRef, useState } = React;
 const languageKey = 'perler-beads-generator:language';
@@ -1228,16 +1228,26 @@ export default function App() {
         let imported;
         try {
             const text = await file.text();
-            imported = JSON.parse(text);
+            imported = JSON.parse(text.replace(/^\uFEFF/, ''));
         }
         catch {
             throw new Error(text.unreadableRecord);
         }
-        if (!imported.width || !imported.height || !Array.isArray(imported.cells)) {
-            throw new Error(text.invalidRecord);
+        const checked = inspectBackup(imported);
+        if (!checked) throw new Error(text.invalidRecord);
+        const { project: normalizedProject, colorCount } = checked;
+        const size = normalizedProject.width + ' × ' + normalizedProject.height;
+        const layerCount = normalizedProject.layers.length;
+        const preview = language === 'zh'
+            ? size + '，' + layerCount + ' 层，' + colorCount + ' 色。导入会替换当前草稿并清空撤销记录，继续吗？'
+            : size + ', ' + layerCount + ' layers, ' + colorCount + ' colors. Replace the draft and clear undo history?';
+        if (!window.confirm(preview)) return;
+        try {
+            saveDraft(normalizedProject);
+        } catch {
+            throw new Error(language === 'zh' ? '无法保存新草稿，已取消导入。' : 'Unable to save the draft. Import cancelled.');
         }
         soloVisibilitySnapshotRef.current = null;
-        const normalizedProject = normalizeProject(imported);
         setProject(normalizedProject);
         setConvertWidth(normalizedProject.width);
         setPast([]);

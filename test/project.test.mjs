@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProject, loadDraft, normalizeProject, saveDraft } from '../src/project.js';
+import { createProject, inspectBackup, loadDraft, normalizeProject, saveDraft } from '../src/project.js';
 
 test('single-grid backups retain colors, empty cells, and the active layer', () => {
     for (const layers of [undefined, [], null]) {
@@ -34,4 +34,29 @@ test('an existing layer still takes precedence over the flattened preview', () =
     project.cells = ['mard-a1', null];
     project.layers[0].cells = [null, 'mard-b2'];
     assert.deepEqual(normalizeProject(project).cells, [null, 'mard-b2']);
+});
+
+test('invalid dimensions, grids and duplicate layer IDs are rejected before import', () => {
+    const draft = { width: 2, height: 1, cells: ['mard-b1', null] };
+    const bad = [null, {}, {...draft,width:-2}, {...draft,width:2.5}, {...draft,width:999999999},
+        {...draft,cells:[]}, {...draft,cells:['not-a-color', null]}, {...draft,layers:{}},
+        {...draft,boardSettings:{boardHeight:0}}, {...draft,layers:[null]}];
+    for (const value of bad) assert.equal(inspectBackup(value), null);
+    const project = createProject(2, 1);
+    project.layers.push({...project.layers[0]});
+    assert.equal(inspectBackup(project), null);
+    assert.equal(inspectBackup({...draft,layers:[createProject(2, 1).layers[0]]}), null);
+});
+
+test('legacy and layers-only backups produce a preview without touching the source', () => {
+    const cells = ['mard-a1', null, 'mard-a2', 'mard-a2'];
+    const single = inspectBackup({width:2, height:2, cells});
+    assert.equal(single.colorCount, 2);
+    assert.deepEqual(single.project.cells, cells);
+    const layer = { id:'one', name:'Shapes', cells };
+    const restored = inspectBackup({width:2, height:2, layers:[layer]});
+    assert.deepEqual(restored.project.cells, cells);
+    assert.equal(restored.colorCount, 2);
+    assert.equal(layer.visible, undefined);
+    assert.deepEqual(inspectBackup(single.project).project.cells, cells);
 });
