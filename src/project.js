@@ -109,7 +109,8 @@ export function normalizeProject(project) {
         ...project,
         settings,
         boardSettings: { ...fallback.boardSettings, ...project.boardSettings },
-        layers: project.layers?.length ? project.layers : fallback.layers,
+        // Older backups stored the entire pattern in cells, without a layer list.
+        layers: project.layers?.length ? project.layers : [{ ...fallback.layers[0], cells: project.cells ?? fallback.cells }],
     }, width, height);
     return {
         ...fallback,
