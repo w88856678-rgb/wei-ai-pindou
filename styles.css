@@ -5665,3 +5665,8 @@ body {
   color: inherit;
   cursor: pointer;
 }
+
+.print-export-popover {
+  max-height: calc(100dvh - 105px);
+  overflow-y: auto;
+}

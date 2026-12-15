@@ -1,4 +1,5 @@
 import { getColor, mappedCode } from './palette.js';
+import { summarizeLayerUsage } from './usage.js';
 const PRINT_EXPORT_PPI = 330;
 const CSS_PIXEL_PPI = 96;
 const MAX_EXPORT_CANVAS_SIDE = 12000;
@@ -38,19 +39,21 @@ export function downloadUsageCsv(project, usage) {
     ].join('\n');
     downloadBlob(`${safeName(project.name || '\u62fc\u8c46\u56fe\u7eb8')}-\u7528\u91cf\u6e05\u5355.csv`, `\ufeff${content}`, 'text/csv;charset=utf-8');
 }
-export function downloadUsageWorkbook(project) {
-    const usageLayers = (project.layers ?? []).filter((layer) => layer.includeInUsage);
-    const sheets = [
-        {
-            name: '\u603b\u6570',
-            rows: usageSheetRows(project, '\u603b\u6570', summarizeLayerUsage(project, usageLayers)),
-        },
-        ...usageLayers.map((layer, index) => ({
-            name: usageLayerSheetName(layer, index),
-            rows: usageSheetRows(project, usageLayerSheetName(layer, index), summarizeLayerUsage(project, [layer])),
-        })),
+export function usageWorkbookSheets(project) {
+    const entries = (project.layers ?? [])
+        .map((layer, index) => ({ layer, index }))
+        .filter(({ layer }) => layer.includeInUsage);
+    const total = summarizeLayerUsage(project, entries.map(({ layer }) => layer));
+    return [
+        { name: '总数', rows: usageSheetRows(project, '总数', total) },
+        ...entries.map(({ layer, index }) => {
+            const name = usageLayerSheetName(layer, index);
+            return { name, rows: usageSheetRows(project, name, summarizeLayerUsage(project, [layer])) };
+        }),
     ];
-    const workbook = createXlsxWorkbook(sheets);
+}
+export function downloadUsageWorkbook(project) {
+    const workbook = createXlsxWorkbook(usageWorkbookSheets(project));
     downloadBlob(`${safeName(project.name || '\u62fc\u8c46\u56fe\u7eb8')}-\u7528\u91cf\u6e05\u5355.xlsx`, workbook, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 export function downloadPrintPng(project, options = { showColorCodes: true, showGuideLines: true }) {
@@ -76,7 +79,7 @@ export function downloadPrintPdf(project, options = { showColorCodes: true, show
 }
 function renderPrintCanvas(project, options) {
     const printProject = options.exportBounds === 'canvas' ? project : cropProjectToPattern(project);
-    const usage = summarizeProjectUsage(printProject);
+    const usage = summarizeLayerUsage(printProject, [printProject]);
     const cellSize = printProject.width > 100 || printProject.height > 100 ? 18 : printProject.width > 72 || printProject.height > 72 ? 20 : 24;
     const margin = 34;
     const headerHeight = 54;
@@ -253,26 +256,12 @@ function drawUsageLegend(context, usage, left, top, width, chipWidth, chipHeight
     });
     context.restore();
 }
-function summarizeProjectUsage(project) {
-    const counts = new Map();
-    project.cells.forEach((colorId) => {
-        if (!colorId)
-            return;
-        counts.set(colorId, (counts.get(colorId) ?? 0) + 1);
-    });
-    return [...counts.entries()]
-        .flatMap(([colorId, count]) => {
-        const color = getColor(colorId);
-        return color ? [{ color, count }] : [];
-    })
-        .sort((a, b) => b.count - a.count || a.color.primaryCode.localeCompare(b.color.primaryCode));
-}
-function printLayerProjects(project, options) {
+export function printLayerProjects(project, options) {
     const layers = project.layers ?? [];
     const nonEmptyLayers = layers
         .map((layer, index) => ({ layer, index }))
-        .filter(({ layer }) => layer.cells.some(Boolean));
-    if (nonEmptyLayers.length <= 1)
+        .filter(({ layer }) => (!options.countedOnly || layer.includeInUsage) && layer.cells.some(Boolean));
+    if (!options.countedOnly && nonEmptyLayers.length <= 1)
         return [{ project }];
     return nonEmptyLayers.map(({ layer, index }) => {
         const layerName = printLayerName(layer, index, options.layerLabelPrefix);
@@ -323,22 +312,6 @@ function usageSheetRows(project, sheetTitle, usage) {
             row.packs,
         ]),
     ];
-}
-function summarizeLayerUsage(project, layers) {
-    const counts = new Map();
-    layers.forEach((layer) => {
-        layer.cells.forEach((colorId) => {
-            if (!colorId)
-                return;
-            counts.set(colorId, (counts.get(colorId) ?? 0) + 1);
-        });
-    });
-    return [...counts.entries()]
-        .flatMap(([colorId, count]) => {
-        const color = getColor(colorId);
-        return color ? [{ color, count, packs: Math.ceil(count / project.settings.beadsPerPack) }] : [];
-    })
-        .sort((a, b) => b.count - a.count || a.color.primaryCode.localeCompare(b.color.primaryCode));
 }
 function usageLayerSheetName(layer, index) {
     const name = layer.customName && layer.name.trim() ? layer.name.trim() : `\u56fe\u5c42 ${index + 1}`;

@@ -1,6 +1,8 @@
 import { getColor } from './palette.js';
 export function summarizeUsage(project) {
-    const usageLayers = (project.layers ?? []).filter((layer) => layer.includeInUsage);
+    return summarizeLayerUsage(project, (project.layers ?? []).filter(layer => layer.includeInUsage));
+}
+export function summarizeLayerUsage(project, usageLayers) {
     const counts = new Map();
     for (const layer of usageLayers) {
         for (const cell of layer.cells) {
@@ -21,7 +23,7 @@ export function summarizeUsage(project) {
         };
     })
         .filter((row) => Boolean(row))
-        .sort((a, b) => b.count - a.count);
+        .sort((a, b) => b.count - a.count || a.color.primaryCode.localeCompare(b.color.primaryCode));
 }
 export function findIsolatedBeads(project) {
     const usageLayers = (project.layers ?? []).filter((layer) => layer.includeInUsage);
