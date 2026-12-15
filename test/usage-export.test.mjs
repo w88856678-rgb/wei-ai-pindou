@@ -60,3 +60,15 @@ test('round-tripping legacy and current records preserves colors, totals and sel
         assert.deepEqual(next.layers,first.layers);
     }
 });
+
+import { uniqueSheetNames } from '../src/exporters.js';
+
+test('layer sheets stay distinct ignoring case and preserve complete characters at the Excel limit',()=>{
+  const alias = '层'.repeat(30)+'🌱';
+  const names=uniqueSheetNames(['Notes','NOTES','notes','总数','总数',alias,alias,"'Garden'","History"]);
+  assert.deepEqual(names.slice(0,5),['Notes','NOTES 2','notes 3','总数','总数 2']);
+  assert.ok(names.every(s=>s.length<=31 && !/[\x00-\x1f]/.test(s)));
+  assert.equal(names[5],'层'.repeat(30));
+  assert.equal(names[7],'Garden');
+  assert.notEqual(names[8].toLowerCase(),'history');
+});

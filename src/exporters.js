@@ -365,24 +365,33 @@ function xlsxCell(value, column, row, header) {
     }
     return `<c r="${column}${row}" t="inlineStr"${style}><is><t>${escapeXml(String(value))}</t></is></c>`;
 }
-function uniqueSheetNames(names) {
+export function uniqueSheetNames(names) {
     const used = new Set();
     return names.map((name, index) => {
         const base = sanitizeSheetName(name || `Sheet ${index + 1}`);
         let candidate = base;
         let suffix = 2;
-        while (used.has(candidate)) {
+        while (used.has(candidate.normalize("NFKC").toUpperCase())) {
             const tail = ` ${suffix}`;
-            candidate = `${base.slice(0, 31 - tail.length)}${tail}`;
+            candidate = `${fitSheetName(base,31-tail.length)}${tail}`;
             suffix += 1;
         }
-        used.add(candidate);
+        used.add(candidate.normalize("NFKC").toUpperCase());
         return candidate;
     });
 }
+function fitSheetName(name, maximum) {
+    let text = '';
+    for (const char of name) {
+        if (text.length + char.length > maximum) break;
+        text += char;
+    }
+    return text.trim().replace(/^'+|'+$/g,'').trim();
+}
 function sanitizeSheetName(name) {
     const cleaned = name.replace(/[\[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim();
-    return (cleaned || 'Sheet').slice(0, 31);
+    const namePart = fitSheetName(cleaned.replace(/[\x00-\x1f]/g,' '),31);
+    return namePart && !/^history$/i.test(namePart) ? namePart : 'Sheet';
 }
 function columnName(index) {
     let value = index + 1;
@@ -472,6 +481,7 @@ const crc32Table = Array.from({ length: 256 }, (_, index) => {
 });
 function escapeXml(value) {
     return value
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/gu, '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
