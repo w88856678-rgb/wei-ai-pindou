@@ -556,6 +556,8 @@ export default function App() {
     const jsonInputRef = useRef(null);
     const autoGenerateShouldCommitRef = useRef(false);
     const generationRequestRef = useRef(0);
+    const importRequestRef = useRef(0);
+    const latestProjectRef = useRef(null);
     const adjustmentSessionRef = useRef({ layerId: null, baseCells: [] });
     const soloVisibilitySnapshotRef = useRef(null);
     const [language, setLanguage] = useState(loadLanguage);
@@ -602,6 +604,14 @@ export default function App() {
     const [copyMode, setCopyMode] = useState('connected');
     const [copySelectionIndices, setCopySelectionIndices] = useState([]);
     const [pendingFile, setPendingFile] = useState(null);
+    React.useLayoutEffect(() => {
+        latestProjectRef.current = project;
+    }, [project]);
+    function cancelGeneration() {
+        generationRequestRef.current++;
+        autoGenerateShouldCommitRef.current = false;
+        setIsGenerating(false);
+    }
     const [pendingImageUrl, setPendingImageUrl] = useState(null);
     const [referenceFile, setReferenceFile] = useState(null);
     const [referenceImageUrl, setReferenceImageUrl] = useState(null);
@@ -1001,6 +1011,8 @@ export default function App() {
         updateProject(next);
     }
     function clearWorkspaceTools() {
+        cancelGeneration();
+        importRequestRef.current++;
         // Reset controls without restoring a previous layer snapshot into the new project.
         setClipboardPattern(null);
         setCopySelectionIndices([]);
@@ -1117,6 +1129,8 @@ export default function App() {
             setNotice(language === 'zh' ? '请使用 PNG、JPG、JPEG 或 WebP 图片。' : 'Use a PNG, JPG, JPEG, or WebP image.');
             return;
         }
+        cancelGeneration();
+        importRequestRef.current++;
         setPendingFile(file);
         setPendingImageUrl((current) => {
             if (current)
@@ -1134,6 +1148,7 @@ export default function App() {
         setNotice(language === 'zh' ? `正在生成 ${file.name}...` : `Generating ${file.name}...`);
     }
     async function loadLoveFlowerExample() {
+        const start = ++importRequestRef.current;
         try {
             const response = await fetch('./assets/ip/person-1.png');
             if (!response.ok)
@@ -1169,6 +1184,7 @@ export default function App() {
                 canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('Example image unavailable'))), 'image/png');
             });
             const file = new File([squareBlob], language === 'zh' ? '小红花公益示例.png' : 'Little Flower example.png', { type: 'image/png' });
+            if (start !== importRequestRef.current || latestProjectRef.current !== project) return;
             if (!startBlank(52, 52)) return;
             handleImageFile(file);
             const sourceFile = new File([blob], language === 'zh' ? '小红花公益示例.png' : 'Little Flower example.png', { type: 'image/png' });
@@ -1226,6 +1242,10 @@ export default function App() {
             });
             if (requestId !== generationRequestRef.current)
                 return;
+            if (latestProjectRef.current !== sourceProject) {
+                setNotice(language === 'zh' ? '画布已改动，已忽略旧转换结果。' : 'Canvas changed. Ignored the earlier conversion.');
+                return;
+            }
             const isLoveFlowerExample = pendingFile.name.includes('小红花公益示例') || pendingFile.name.includes('Little Flower example');
             const outlineColorId = nearestPaletteColor([52, 40, 39], activePalette).id;
             const convertedCells = isLoveFlowerExample ? addOneCellOutline(result.cells, result.width, result.height, outlineColorId) : result.cells;
@@ -1272,6 +1292,7 @@ export default function App() {
         }
     }
     async function importJson(file) {
+        const ticket = ++importRequestRef.current;
         let imported;
         try {
             const text = await file.text();
@@ -1279,6 +1300,10 @@ export default function App() {
         }
         catch {
             throw new Error(text.unreadableRecord);
+        }
+        if (ticket !== importRequestRef.current) return;
+        if (latestProjectRef.current !== project) {
+            throw new Error(language === 'zh' ? '读取时画布已改动，请重新选择文件。' : 'Canvas changed. Choose the file again.');
         }
         const checked = inspectBackup(imported);
         if (!checked) throw new Error(text.invalidRecord);
