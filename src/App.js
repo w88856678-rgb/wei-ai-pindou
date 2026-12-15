@@ -1586,6 +1586,13 @@ export default function App() {
         } },
         storageIssue && React.createElement("aside", {className: "draft-warning", role: "alert"},
             React.createElement("span", null, storageWarning[storageIssue]),
+            storageIssue === 'unavailable' && draft.original === null && React.createElement("button", {
+                type: "button", onClick: () => {
+                    const error = draft.save(project);
+                    setStorageIssue(error);
+                    setNotice(error ? storageWarning[error] : language === 'zh' ? '已保存本页作品。' : 'Current work saved.');
+                }
+            }, language === 'zh' ? '重试保存' : 'Retry saving'),
             draft.original !== null && React.createElement("button", {type: "button", onClick: () => downloadDraftSource(draft.original)},
                 language === 'zh' ? '下载草稿原文' : 'Download original'),
             React.createElement("button", {type: "button", onClick: exportEditRecord},
@@ -1617,7 +1624,9 @@ export default function App() {
             React.createElement("div", { className: "topbar-workspace" },
                 React.createElement("div", { className: "project-meta" },
                     React.createElement("strong", null, language === 'zh' ? '用拼豆讲好公益故事' : 'Tell public-good stories with beads'),
-                    React.createElement("span", null, language === 'zh' ? '已自动保存' : 'Autosaved')),
+                    React.createElement("span", { role: "status", "data-draft-state": storageIssue || "saved" }, storageIssue
+                        ? (language === 'zh' ? '自动保存暂停' : 'Autosave paused')
+                        : (language === 'zh' ? '已自动保存' : 'Autosaved'))),
                 React.createElement("div", { className: "topbar-params canvas-params", "aria-label": "Canvas controls" },
                     React.createElement("span", { className: "topbar-control-label" }, language === 'zh' ? '尺寸：' : 'Size:'),
                     React.createElement("div", { className: "topbar-dimension-group" },
