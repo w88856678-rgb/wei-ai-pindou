@@ -1000,14 +1000,24 @@ export default function App() {
         setPast((items) => [...items, project]);
         updateProject(next);
     }
+    function clearWorkspaceTools() {
+        // Reset controls without restoring a previous layer snapshot into the new project.
+        setClipboardPattern(null);
+        setCopySelectionIndices([]);
+        setAdjustments(defaultAdjustments);
+        adjustmentSessionRef.current = { layerId: null, baseCells: [] };
+        setEditingLayerId(null);
+    }
     function startBlank(width = 52, height = 52) {
+        const hasWork = project.layers.some(layer => layer.cells.some(Boolean));
+        if ((hasWork || past.length || future.length) && !window.confirm(language === 'zh'
+            ? '新建画布将移除现有图层和撤销记录。请先导出重要作品，仍要继续吗？'
+            : 'Start over and discard all layers and undo history? Export your work first.')) return false;
         soloVisibilitySnapshotRef.current = null;
         setProject(createProject(width, height));
         setPast([]);
         setFuture([]);
-        setClipboardPattern(null);
-        setCopySelectionIndices([]);
-        resetAdjustments();
+        clearWorkspaceTools();
         resetImportSettings(width);
         setSelectedColorId(defaultColorId);
         setRecentColorIds(defaultRecentColorIds);
@@ -1029,6 +1039,7 @@ export default function App() {
         setReferenceOpacity(0.55);
         resetReferenceTransform();
         setNotice(language === 'zh' ? `已创建 ${width} * ${height} 空白画布。` : `Blank ${width} x ${height} canvas created.`);
+        return true;
     }
     function clearCanvas() {
         if (activeLayer.locked)
@@ -1158,7 +1169,7 @@ export default function App() {
                 canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('Example image unavailable'))), 'image/png');
             });
             const file = new File([squareBlob], language === 'zh' ? '小红花公益示例.png' : 'Little Flower example.png', { type: 'image/png' });
-            startBlank(52, 52);
+            if (!startBlank(52, 52)) return;
             handleImageFile(file);
             const sourceFile = new File([blob], language === 'zh' ? '小红花公益示例.png' : 'Little Flower example.png', { type: 'image/png' });
             setReferenceFile(sourceFile);
@@ -1284,6 +1295,7 @@ export default function App() {
             throw new Error(language === 'zh' ? '无法保存新草稿，已取消导入。' : 'Unable to save the draft. Import cancelled.');
         }
         soloVisibilitySnapshotRef.current = null;
+        clearWorkspaceTools();
         setProject(normalizedProject);
         setConvertWidth(normalizedProject.width);
         setPast([]);
