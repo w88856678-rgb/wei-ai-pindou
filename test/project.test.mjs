@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProject, inspectBackup, loadDraft, normalizeProject, saveDraft } from '../src/project.js';
+import { createProject, inspectBackup, loadDraft, normalizeProject, saveDraft, withCells } from '../src/project.js';
 
 test('single-grid backups retain colors, empty cells, and the active layer', () => {
     for (const layers of [undefined, [], null]) {
@@ -85,4 +85,13 @@ test('MARD short codes migrate to canonical IDs without guessing foreign palette
     const layered=inspectBackup({...old,layers:[layer]});
     assert.deepEqual(layered.project.cells,['mard-a1','mard-b1','mard-b1']);
     assert.deepEqual(inspectBackup(layered.project).project.cells,layered.project.cells);
+});
+
+test('a locked active layer keeps its original cells during normal editing',()=>{
+    const draft=createProject(2,1);
+    draft.layers[0].locked=true;
+    draft.layers[0].cells=['mard-b1',null];
+    const changed=withCells(draft,['mard-a1','mard-a1']);
+    assert.deepEqual(changed.layers[0].cells,['mard-b1',null]);
+    assert.equal(changed.layers[0].locked,true);
 });

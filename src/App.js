@@ -903,7 +903,7 @@ export default function App() {
     }
     function resetAdjustments() {
         const session = adjustmentSessionRef.current;
-        if (session.layerId === activeLayer.id && session.baseCells.length === activeLayer.cells.length) {
+        if (!activeLayer.locked && session.layerId === activeLayer.id && session.baseCells.length === activeLayer.cells.length) {
             updateProject(withLayers(project, layers.map((layer) => (layer.id === activeLayer.id ? { ...layer, cells: session.baseCells.slice() } : layer))));
         }
         setAdjustments(defaultAdjustments);
@@ -1386,7 +1386,7 @@ export default function App() {
         });
     }
     function deleteLayer(layerId) {
-        if (layers.length <= 1)
+        if (layers.length <= 1 || layers.find(layer => layer.id === layerId)?.locked !== false)
             return;
         commitHistory();
         updateProject(withLayers(project, layers.filter((layer) => layer.id !== layerId)));
@@ -2122,7 +2122,7 @@ export default function App() {
                                 React.createElement(LockIcon, { locked: layer.locked })),
                             React.createElement("button", { className: "mini-icon-toggle", "aria-label": text.duplicateLayer, title: text.duplicateLayer, onClick: () => duplicateLayer(layer.id) },
                                 React.createElement(DuplicateIcon, null)),
-                            React.createElement("button", { className: "mini-icon-toggle danger", disabled: layers.length <= 1, "aria-label": text.deleteLayer, title: text.deleteLayer, onClick: () => deleteLayer(layer.id) },
+                            React.createElement("button", { className: "mini-icon-toggle danger", disabled: layers.length <= 1 || layer.locked, "aria-label": text.deleteLayer, title: layer.locked ? text.lockedCanvasHint : text.deleteLayer, onClick: () => deleteLayer(layer.id) },
                                 React.createElement(TrashIcon, null)))));
                 })))),
             rightTab === 'usage' && (React.createElement("section", { className: "panel-section panel-tab-body usage-section" },
@@ -2195,7 +2195,7 @@ export default function App() {
                             unit)),
                     React.createElement("input", { type: "range", min: min, max: max, step: key === 'hue' ? 5 : 1, value: adjustments[key], onChange: (event) => updateAdjustment(key, Number(event.target.value)) })))),
                 React.createElement("div", { className: "adjustment-actions" },
-                    React.createElement("button", { type: "button", onClick: resetAdjustments, disabled: !hasAdjustments(adjustments) }, text.resetAdjustments)),
+                    React.createElement("button", { type: "button", onClick: resetAdjustments, disabled: activeLayer.locked || !hasAdjustments(adjustments) }, text.resetAdjustments)),
                 React.createElement("div", { className: "adjustment-effect-card" },
                     React.createElement("strong", null, text.effects),
                     React.createElement("div", { className: "adjustment-effect-grid" },
