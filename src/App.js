@@ -1,9 +1,9 @@
 import WorkspaceCanvas from './WorkspaceCanvas.js';
 import ThreePreview from './ThreePreview.js';
-import { downloadPrintPdf, downloadPrintPng, downloadProjectJson, downloadUsageWorkbook } from './exporters.js';
+import { downloadPrintPdf, downloadPrintPng, downloadProjectJson, downloadUsageWorkbook, downloadDraftSource } from './exporters.js';
 import { imageFileToBeads } from './imageToBeads.js';
 import { basicPalette, colorDistance, completePalette, getColor, nearestPaletteColor } from './palette.js';
-import { composeVisibleCells, createLayer, createProject, inspectBackup, loadDraft, saveDraft, withCells, withLayers } from './project.js';
+import { composeVisibleCells, createLayer, createProject, inspectBackup, openDraftSession, withCells, withLayers } from './project.js';
 import { findIsolatedBeads, summarizeUsage } from './usage.js';
 const { useEffect, useMemo, useRef, useState } = React;
 const languageKey = 'perler-beads-generator:language';
@@ -536,6 +536,20 @@ function loadImportSettings() {
         return fallback;
     }
 }
+function savePreference(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Preference storage is optional. Keep the editor usable in private mode.
+    }
+}
+function loadLanguage() {
+    try {
+        return localStorage.getItem(languageKey) === 'en' ? 'en' : 'zh';
+    } catch {
+        return 'zh';
+    }
+}
 export default function App() {
     const fileInputRef = useRef(null);
     const referenceInputRef = useRef(null);
@@ -544,9 +558,11 @@ export default function App() {
     const generationRequestRef = useRef(0);
     const adjustmentSessionRef = useRef({ layerId: null, baseCells: [] });
     const soloVisibilitySnapshotRef = useRef(null);
-    const [language, setLanguage] = useState(() => (localStorage.getItem(languageKey) === 'en' ? 'en' : 'zh'));
+    const [language, setLanguage] = useState(loadLanguage);
     const text = ui[language];
-    const [project, setProject] = useState(() => loadDraft() ?? createProject());
+    const [draft] = useState(() => openDraftSession());
+    const [storageIssue, setStorageIssue] = useState(null);
+    const [project, setProject] = useState(() => draft.project ?? createProject());
     const [initialImportSettings] = useState(loadImportSettings);
     const [selectedColorId, setSelectedColorId] = useState(defaultColorId);
     const [recentColorIds, setRecentColorIds] = useState(defaultRecentColorIds);
@@ -750,13 +766,13 @@ export default function App() {
         return states.join(' - ');
     }
     useEffect(() => {
-        saveDraft(project);
-    }, [project]);
+        setStorageIssue(draft.save(project));
+    }, [draft, project]);
     useEffect(() => {
-        localStorage.setItem(languageKey, language);
+        savePreference(languageKey, language);
     }, [language]);
     useEffect(() => {
-        localStorage.setItem(importSettingsKey, JSON.stringify({
+        savePreference(importSettingsKey, JSON.stringify({
             maxColors,
             generationStyle,
             backgroundMode,
@@ -1242,9 +1258,9 @@ export default function App() {
             ? size + '，' + layerCount + ' 层，' + colorCount + ' 色。导入会替换当前草稿并清空撤销记录，继续吗？'
             : size + ', ' + layerCount + ' layers, ' + colorCount + ' colors. Replace the draft and clear undo history?';
         if (!window.confirm(preview)) return;
-        try {
-            saveDraft(normalizedProject);
-        } catch {
+        const issue = draft.save(normalizedProject, true);
+        if (issue) {
+            setStorageIssue(issue);
             throw new Error(language === 'zh' ? '无法保存新草稿，已取消导入。' : 'Unable to save the draft. Import cancelled.');
         }
         soloVisibilitySnapshotRef.current = null;
@@ -1496,12 +1512,27 @@ export default function App() {
         }
         setShowPrintExportPanel(false);
     }
+    const storageWarning = language === 'zh' ? {
+        unreadable: '旧草稿无法读取，原文已保留。自动保存暂停，请先下载原文，新编辑请另行导出。',
+        changed: '另一页面已更改草稿，自动保存暂停。请先导出本页作品，再刷新。',
+        unavailable: '本次编辑未能自动保存。请导出作品后检查浏览器权限和存储空间。',
+    } : {
+        unreadable: 'The previous draft could not be read. Autosave paused. Download the original and export new edits separately.',
+        changed: 'Another page changed this draft. Autosave paused. Export your work before reloading.',
+        unavailable: 'Autosave unavailable. Export your work and check browser storage permissions and space.',
+    };
     return (React.createElement("main", { className: "app-shell", onDragOver: (event) => event.preventDefault(), onDrop: (event) => {
             event.preventDefault();
             const file = [...event.dataTransfer.files].find((item) => item.type.startsWith('image/'));
             if (file)
                 handleImageFile(file);
         } },
+        storageIssue && React.createElement("aside", {className: "draft-warning", role: "alert"},
+            React.createElement("span", null, storageWarning[storageIssue]),
+            draft.original !== null && React.createElement("button", {type: "button", onClick: () => downloadDraftSource(draft.original)},
+                language === 'zh' ? '下载草稿原文' : 'Download original'),
+            React.createElement("button", {type: "button", onClick: exportEditRecord},
+                language === 'zh' ? '导出当前作品' : 'Export current work')),
         React.createElement("input", { ref: fileInputRef, className: "hidden-input", type: "file", accept: "image/png,image/jpeg,image/webp", onChange: (event) => {
                 const file = event.currentTarget.files?.[0];
                 if (file)

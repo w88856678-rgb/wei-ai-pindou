@@ -5636,3 +5636,32 @@ body {
 .generator-section .generator-upload small {
   font-size: 9px;
 }
+
+.draft-warning {
+  position: fixed;
+  z-index: 40;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(720px, calc(100vw - 28px));
+  padding: 10px 14px;
+  border: 1px solid #b77a24;
+  border-radius: 10px;
+  background: #fff6dd;
+  color: #603813;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.draft-warning span { flex: 1 1 295px; }
+.draft-warning button {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}

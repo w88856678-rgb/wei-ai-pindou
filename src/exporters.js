@@ -6,6 +6,9 @@ const PRINT_EXPORT_SCALE = PRINT_EXPORT_PPI / CSS_PIXEL_PPI;
 export function downloadProjectJson(project) {
     downloadBlob(`${safeName(project.name || '\u62fc\u8c46\u7f16\u8f91\u8bb0\u5f55')}-\u7f16\u8f91\u8bb0\u5f55_perler.json`, JSON.stringify(project, null, 2), 'application/json');
 }
+export function downloadDraftSource(raw) {
+    downloadBlob('draft-recovery.txt', raw, 'text/plain;charset=utf-8');
+}
 export function downloadUsageCsv(project, usage) {
     const totalBeads = usage.reduce((sum, row) => sum + row.count, 0);
     const summaryRows = [

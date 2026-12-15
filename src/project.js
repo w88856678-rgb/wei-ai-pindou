@@ -184,18 +184,42 @@ export function saveDraft(project) {
     localStorage.setItem(autosaveKey, JSON.stringify(project));
 }
 export function loadDraft() {
+    return openDraftSession().project;
+}
+
+// Keep the exact version that was read. Loading or viewing an older format must
+// never replace the only copy of it, even if the first render mounts twice.
+export function openDraftSession(storage) {
+    let saved, lastProject = null;
     try {
-        const raw = localStorage.getItem(autosaveKey);
-        if (!raw)
-            return null;
-        const parsed = JSON.parse(raw);
-        if (!parsed.width || !parsed.height || !Array.isArray(parsed.cells))
-            return null;
-        return normalizeProject(parsed);
+        storage ??= globalThis.localStorage;
+        saved = storage.getItem(autosaveKey);
+        if (saved !== null) lastProject = inspectBackup(JSON.parse(saved))?.project ?? null;
     }
     catch {
-        localStorage.removeItem(autosaveKey);
-        return null;
+        // Undefined means the store itself is inaccessible. Never remove the key.
     }
+    const session = {
+        project: lastProject,
+        original: typeof saved === 'string' && lastProject === null ? saved : null,
+        save(project, confirmedReplacement = false) {
+            if (saved === undefined) return 'unavailable';
+            if (session.original !== null && !confirmedReplacement) return 'unreadable';
+            try {
+                if (storage.getItem(autosaveKey) !== saved) return 'changed';
+                if (lastProject === project) return null;
+                const next = JSON.stringify(project);
+                storage.setItem(autosaveKey, next);
+                saved = next;
+                lastProject = project;
+                session.original = null;
+                return null;
+            }
+            catch {
+                return 'unavailable';
+            }
+        },
+    };
+    return session;
 }
 //# sourceMappingURL=project.js.map
