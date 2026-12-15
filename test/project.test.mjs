@@ -60,3 +60,15 @@ test('legacy and layers-only backups produce a preview without touching the sour
     assert.equal(layer.visible, undefined);
     assert.deepEqual(inspectBackup(single.project).project.cells, cells);
 });
+
+test('invalid package sizes cannot produce infinite or negative counts in the workbook',()=>{
+    const project=createProject(1,1);
+    for (const beadsPerPack of [0,-1,0.5,10001,'5',null]) {
+        assert.equal(inspectBackup({...project,settings:{beadsPerPack}}),null);
+    }
+    assert.equal(inspectBackup({...project,settings:{showGrid:'false'}}),null);
+    for (const opacity of [-1,2,'1']) {
+        assert.equal(inspectBackup({...project,layers:[{...project.layers[0],opacity}]}),null);
+    }
+    assert.equal(inspectBackup({...project,settings:{beadsPerPack:1}}).project.settings.beadsPerPack,1);
+});

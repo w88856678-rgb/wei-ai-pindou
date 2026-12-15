@@ -109,6 +109,14 @@ export function inspectBackup(input) {
     for (const size of [boardSettings?.boardWidth, boardSettings?.boardHeight]) {
         if (size !== undefined && !validSize(size)) return null;
     }
+    if (settings?.beadsPerPack !== undefined) {
+        const perPack = settings.beadsPerPack;
+        if (!Number.isSafeInteger(perPack) || perPack < 1 || perPack > 10000) return null;
+    }
+    for (const key of ['showGrid','showCoordinates','showPegboardBoundaries','showLayerOverlap',
+        'showActiveLayerOnly','showColorCodes']) {
+        if (settings?.[key] !== undefined && typeof settings[key] !== 'boolean') return null;
+    }
     const validGrid = grid => Array.isArray(grid) && grid.length === width * height &&
         grid.every(cell => cell === null || knownColors.has(cell));
     const legacy = !layers?.length;
@@ -120,6 +128,8 @@ export function inspectBackup(input) {
                 typeof layer.name !== 'string' || !validGrid(layer.cells)) return null;
             if (['visible', 'locked', 'includeInUsage'].some(key =>
                 layer[key] !== undefined && typeof layer[key] !== 'boolean')) return null;
+            if (layer.opacity !== undefined &&
+                (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1)) return null;
             ids.add(layer.id);
         }
     }
