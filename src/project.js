@@ -94,7 +94,21 @@ export function composeVisibleCells(layers, width, height) {
     }
     return result;
 }
-const knownColors = new Set(completePalette.map(color => color.id));
+const knownColors = new Map(completePalette.map(color => [color.id, color.id]));
+for (const color of completePalette) knownColors.set(color.primaryCode.toLowerCase(),color.id);
+
+function restoreGrid(grid, width, height) {
+    if (!Array.isArray(grid) || grid.length !== width * height) return null;
+    const output = [];
+    for (const cell of grid) {
+        if (cell === null) { output.push(null); continue; }
+        if (typeof cell !== 'string') return null;
+        const id = knownColors.get(cell.trim().toLowerCase());
+        if (!id) return null;
+        output.push(id);
+    }
+    return output;
+}
 
 // Inspect file imports before changing the editor, history or local storage.
 export function inspectBackup(input) {
@@ -117,29 +131,28 @@ export function inspectBackup(input) {
         'showActiveLayerOnly','showColorCodes']) {
         if (settings?.[key] !== undefined && typeof settings[key] !== 'boolean') return null;
     }
-    const validGrid = grid => Array.isArray(grid) && grid.length === width * height &&
-        grid.every(cell => cell === null || knownColors.has(cell));
-    const legacy = !layers?.length;
-    if (legacy ? !validGrid(cells) : cells !== undefined && !validGrid(cells)) return null;
-    if (!legacy) {
-        const ids = new Set();
-        for (const layer of layers) {
-            if (typeof layer?.id !== 'string' || !layer.id.trim() || ids.has(layer.id) ||
-                typeof layer.name !== 'string' || !validGrid(layer.cells)) return null;
-            if (['visible', 'locked', 'includeInUsage'].some(key =>
-                layer[key] !== undefined && typeof layer[key] !== 'boolean')) return null;
-            if (layer.opacity !== undefined &&
-                (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1)) return null;
-            ids.add(layer.id);
-        }
+    if (input.activeBrand != null && String(input.activeBrand).toUpperCase() !== 'MARD') return null;
+    const flattened = cells === undefined ? undefined : restoreGrid(cells,width,height);
+    if (flattened === null || (!layers?.length && !flattened)) return null;
+    const restored = [];
+    const ids = new Set();
+    for (const layer of layers ?? []) {
+        if (typeof layer?.id !== 'string' || !layer.id.trim() || ids.has(layer.id) ||
+            typeof layer.name !== 'string') return null;
+        const grid = restoreGrid(layer.cells,width,height);
+        if (!grid) return null;
+        if (['visible', 'locked', 'includeInUsage'].some(key =>
+            layer[key] !== undefined && typeof layer[key] !== 'boolean')) return null;
+        if (layer.opacity !== undefined &&
+            (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1)) return null;
+        ids.add(layer.id);
+        restored.push({visible:true, locked:false, includeInUsage:true, opacity:1, ...layer, cells:grid});
     }
-    const source = legacy ? input : { ...input, layers: layers.map(layer => ({
-        visible: true, locked: false, includeInUsage: true, opacity: 1, ...layer,
-    })) };
+    const source = {...input, cells:flattened, layers:restored};
     const project = normalizeProject(source);
     const colors = new Set(project.layers.flatMap(layer => layer.cells.filter(Boolean)));
     // A nonempty composite with no corresponding layer data is not a safe backup.
-    if (cells?.some(Boolean) && !project.cells.some(Boolean)) return null;
+    if (flattened?.some(Boolean) && !project.cells.some(Boolean)) return null;
     return { project, colorCount: colors.size };
 }
 export function normalizeProject(project) {

@@ -72,3 +72,17 @@ test('invalid package sizes cannot produce infinite or negative counts in the wo
     }
     assert.equal(inspectBackup({...project,settings:{beadsPerPack:1}}).project.settings.beadsPerPack,1);
 });
+
+test('MARD short codes migrate to canonical IDs without guessing foreign palettes',()=>{
+    const old = {width:3,height:1,cells:[' A1 ', 'mard-B1', null]};
+    const migrated = inspectBackup(old);
+    assert.deepEqual(migrated.project.cells,['mard-a1','mard-b1',null]);
+    assert.equal(migrated.colorCount,2);
+    assert.equal(old.cells[0],' A1 ');
+    assert.equal(inspectBackup({...old,activeBrand:'other'}), null);
+    assert.equal(inspectBackup({...old,cells:['A1','Z999999',null]}),null);
+    const layer = {...migrated.project.layers[0],cells:['A1','b1','B1']};
+    const layered=inspectBackup({...old,layers:[layer]});
+    assert.deepEqual(layered.project.cells,['mard-a1','mard-b1','mard-b1']);
+    assert.deepEqual(inspectBackup(layered.project).project.cells,layered.project.cells);
+});
