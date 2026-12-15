@@ -3,7 +3,7 @@ import ThreePreview from './ThreePreview.js';
 import { downloadPrintPdf, downloadPrintPng, downloadProjectJson, downloadUsageWorkbook, downloadDraftSource } from './exporters.js';
 import { imageFileToBeads } from './imageToBeads.js';
 import { basicPalette, colorDistance, completePalette, getColor, nearestPaletteColor } from './palette.js';
-import { composeVisibleCells, createLayer, createProject, inspectBackup, openDraftSession, withCells, withLayers } from './project.js';
+import { composeVisibleCells, cropImpact, createLayer, createProject, inspectBackup, openDraftSession, withCells, withLayers } from './project.js';
 import { findIsolatedBeads, summarizeUsage } from './usage.js';
 const { useEffect, useMemo, useRef, useState } = React;
 const languageKey = 'perler-beads-generator:language';
@@ -1039,11 +1039,29 @@ export default function App() {
         updateProject(withCells(project, Array.from({ length: project.width * project.height }, () => null)));
         setNotice(language === 'zh' ? '画布已清空。' : 'Canvas cleared.');
     }
+    function approveResize(width, height, replacedId = null) {
+        const {lost, locked} = cropImpact(project, width, height, replacedId);
+        if (locked) {
+            setNotice(language === 'zh'
+                ? '缩小画布会裁掉锁定层的拼豆。请调整尺寸或先解锁。'
+                : 'Resize would clip a locked layer. Choose a larger size or unlock it first.');
+            return false;
+        }
+        if (!lost) return true;
+        return window.confirm(language === 'zh'
+            ? `调整至 ${width} × ${height} 将裁掉 ${lost} 颗拼豆（包含隐藏层），继续吗？`
+            : `Resize to ${width} × ${height} and crop ${lost} beads, including hidden layers?`);
+    }
     function resizeCanvas() {
         const width = clampInteger(canvasWidth, 8, 180);
         const height = clampInteger(canvasHeight, 8, 180);
         if (width === project.width && height === project.height)
             return;
+        if (!approveResize(width, height)) {
+            setCanvasWidth(project.width);
+            setCanvasHeight(project.height);
+            return;
+        }
         setConvertWidth(width);
         commitHistory();
         const nextLayers = layers.map((layer) => ({
@@ -1063,6 +1081,7 @@ export default function App() {
         const preset = sizePresets.find((item) => item.label === value);
         if (!preset)
             return;
+        if (!approveResize(preset.width, preset.height)) return;
         setCanvasWidth(preset.width);
         setCanvasHeight(preset.height);
         setConvertWidth(preset.width);
@@ -1201,6 +1220,7 @@ export default function App() {
             const convertedCells = isLoveFlowerExample ? addOneCellOutline(result.cells, result.width, result.height, outlineColorId) : result.cells;
             const convertedTotalBeads = convertedCells.filter(Boolean).length;
             const convertedColorsUsed = new Set(convertedCells.filter(Boolean)).size;
+            if (!approveResize(result.width, result.height, targetLayerId)) return;
             if (options.recordHistory)
                 commitHistory();
             const nextWidth = result.width;

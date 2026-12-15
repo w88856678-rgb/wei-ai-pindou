@@ -44,6 +44,22 @@ export function createProject(width = 52, height = 52, name = 'Untitled Pattern'
         updatedAt: now,
     };
 }
+// Canvas resizing copies the top-left rectangle, including hidden layers.
+export function cropImpact(project, width, height, replacedId = null) {
+    let lost = 0;
+    let locked = 0;
+    if (width < project.width || height < project.height) {
+        for (const layer of project.layers) {
+            if (layer.id === replacedId) continue;
+            layer.cells.forEach((color, i) => {
+                if (!color || (i % project.width < width && Math.floor(i / project.width) < height)) return;
+                lost++;
+                if (layer.locked) locked++;
+            });
+        }
+    }
+    return {lost, locked};
+}
 export function withCells(project, cells, width = project.width, height = project.height) {
     const normalizedCells = normalizeCells(cells, width, height);
     const layers = normalizeLayers(project, width, height).map((layer) => layer.id === project.activeLayerId && !layer.locked ? { ...layer, cells: normalizedCells } : layer);

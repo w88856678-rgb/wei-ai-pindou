@@ -95,3 +95,14 @@ test('a locked active layer keeps its original cells during normal editing',()=>
     assert.deepEqual(changed.layers[0].cells,['mard-b1',null]);
     assert.equal(changed.layers[0].locked,true);
 });
+
+import { cropImpact } from '../src/project.js';
+test('crop counts hidden layers, locks and the overlapping corner exactly once',()=>{
+    const draft=createProject(2,2);
+    draft.layers[0].cells=['mard-a1',null,'mard-b1','mard-a2'];
+    draft.layers.push({...draft.layers[0],id:'protected',locked:true,visible:false});
+    assert.deepEqual(cropImpact(draft,1,1),{lost:4,locked:2});
+    assert.deepEqual(cropImpact(draft,1,1,'base'),{lost:2,locked:2});
+    assert.deepEqual(cropImpact(draft,2,3),{lost:0,locked:0});
+    assert.deepEqual(cropImpact(draft,1,2),{lost:2,locked:1});
+});
