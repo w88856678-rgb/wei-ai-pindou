@@ -62,6 +62,26 @@ const { chromium } = require('playwright'),
     assert.equal(imported.layers[1].cells[78 * 78 - 1], 'mard-b1');
     await page.getByRole('tab', { name: /图层/ }).first().click();
     assert.equal(await page.locator('.mini-icon-toggle.danger:disabled').count(), 1);
+    const solo = page.locator('.layer-solo-toggle');
+    const layerButtons = page.locator('.layer-main-static .layer-title-row span');
+    await solo.click();
+    await layerButtons.first().click();
+    await page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).activeLayerId === 'hidden', key);
+    assert.deepEqual((await read()).cells, imported.cells);
+    await page.reload();
+    await page.getByRole('tab', { name: /图层/ }).first().click();
+    assert.equal(await solo.getAttribute('aria-pressed'), 'true');
+    await solo.click();
+    assert.deepEqual((await read()).layers, imported.layers);
+    assert.deepEqual((await read()).cells, imported.cells);
+    await layerButtons.last().click();
+    // Explicit visibility edits made in solo mode must survive leaving it.
+    await solo.click();
+    await page.locator('.visibility-toggle').first().click();
+    await solo.click();
+    assert.equal((await read()).layers[1].visible, true);
+    await load(fixture);
+    console.log('solo preview keeps saved visibility, manual changes and composite across reload: OK');
     const size = page.locator('select.canvas-preset-select');
     const crop = async () => {
       await size.selectOption('52 * 52');

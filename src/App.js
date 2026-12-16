@@ -559,7 +559,6 @@ export default function App() {
     const importRequestRef = useRef(0);
     const latestProjectRef = useRef(null);
     const adjustmentSessionRef = useRef({ layerId: null, baseCells: [] });
-    const soloVisibilitySnapshotRef = useRef(null);
     const [language, setLanguage] = useState(loadLanguage);
     const text = ui[language];
     const [draft] = useState(() => openDraftSession());
@@ -1025,7 +1024,6 @@ export default function App() {
         if ((hasWork || past.length || future.length) && !window.confirm(language === 'zh'
             ? '新建画布将移除现有图层和撤销记录。请先导出重要作品，仍要继续吗？'
             : 'Start over and discard all layers and undo history? Export your work first.')) return false;
-        soloVisibilitySnapshotRef.current = null;
         setProject(createProject(width, height));
         setPast([]);
         setFuture([]);
@@ -1319,7 +1317,6 @@ export default function App() {
             setStorageIssue(issue);
             throw new Error(language === 'zh' ? '无法保存新草稿，已取消导入。' : 'Unable to save the draft. Import cancelled.');
         }
-        soloVisibilitySnapshotRef.current = null;
         clearWorkspaceTools();
         setProject(normalizedProject);
         setConvertWidth(normalizedProject.width);
@@ -1414,32 +1411,11 @@ export default function App() {
         updateUsageLayerSelection(includedLayerIds);
     }
     function toggleActiveLayerOnly() {
-        const shouldEnable = !project.settings.showActiveLayerOnly;
-        if (shouldEnable) {
-            soloVisibilitySnapshotRef.current = Object.fromEntries(layers.map((layer) => [layer.id, layer.visible]));
-            const soloLayers = layers.map((layer) => ({
-                ...layer,
-                visible: layer.id === activeLayer.id,
-            }));
-            updateProject({
-                ...project,
-                settings: { ...project.settings, showActiveLayerOnly: true },
-                layers: soloLayers,
-                cells: composeVisibleCells(soloLayers, project.width, project.height),
-            });
-            return;
-        }
-        const snapshot = soloVisibilitySnapshotRef.current;
-        soloVisibilitySnapshotRef.current = null;
-        const restoredLayers = layers.map((layer) => ({
-            ...layer,
-            visible: snapshot?.[layer.id] ?? layer.visible,
-        }));
+        // displayProject already isolates the active layer for both previews.
+        // Preserve the saved visibility choices and composite across reloads.
         updateProject({
             ...project,
-            settings: { ...project.settings, showActiveLayerOnly: false },
-            layers: restoredLayers,
-            cells: composeVisibleCells(restoredLayers, project.width, project.height),
+            settings: { ...project.settings, showActiveLayerOnly: !project.settings.showActiveLayerOnly },
         });
     }
     function deleteLayer(layerId) {
@@ -1477,20 +1453,7 @@ export default function App() {
         };
     }
     function selectLayer(layerId) {
-        if (!project.settings.showActiveLayerOnly) {
-            updateProject({ ...project, activeLayerId: layerId });
-            return;
-        }
-        const soloLayers = layers.map((layer) => ({
-            ...layer,
-            visible: layer.id === layerId,
-        }));
-        updateProject({
-            ...project,
-            activeLayerId: layerId,
-            layers: soloLayers,
-            cells: composeVisibleCells(soloLayers, project.width, project.height),
-        });
+        if (layerId !== project.activeLayerId) updateProject({ ...project, activeLayerId: layerId });
     }
     function setBeadsPerPack(value) {
         updateProject({
