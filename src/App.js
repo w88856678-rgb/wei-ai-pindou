@@ -872,7 +872,10 @@ export default function App() {
         setPast((items) => [...items.slice(-39), project]);
         setFuture([]);
     }
-    function updateProject(next) {
+    function updateProject(next, { adjusting = false } = {}) {
+        // A later edit or history change supersedes the slider's original snapshot.
+        if (!adjusting && next.layers !== project.layers && adjustmentSessionRef.current.layerId !== null)
+            finishAdjustments();
         setProject({ ...next, updatedAt: new Date().toISOString() });
     }
     function selectColor(colorId, options = {}) {
@@ -910,13 +913,16 @@ export default function App() {
         setReferenceOffset({ x: 0, y: 0 });
         setReferenceAdjusting(false);
     }
+    function finishAdjustments() {
+        setAdjustments(defaultAdjustments);
+        adjustmentSessionRef.current = { layerId: null, baseCells: [] };
+    }
     function resetAdjustments() {
         const session = adjustmentSessionRef.current;
+        finishAdjustments();
         if (!activeLayer.locked && session.layerId === activeLayer.id && session.baseCells.length === activeLayer.cells.length) {
             updateProject(withLayers(project, layers.map((layer) => (layer.id === activeLayer.id ? { ...layer, cells: session.baseCells.slice() } : layer))));
         }
-        setAdjustments(defaultAdjustments);
-        adjustmentSessionRef.current = { layerId: null, baseCells: [] };
     }
     function updateAdjustment(key, value) {
         if (activeLayer.locked) {
@@ -931,7 +937,8 @@ export default function App() {
         const baseCells = adjustmentSessionRef.current.baseCells.length > 0 ? adjustmentSessionRef.current.baseCells : activeLayer.cells;
         const adjustedCells = adjustLayerCells(baseCells, nextAdjustments, activePalette);
         setAdjustments(nextAdjustments);
-        updateProject(withLayers(project, layers.map((layer) => (layer.id === activeLayer.id ? { ...layer, cells: adjustedCells } : layer))));
+        const next = layers.map((layer) => layer.id === activeLayer.id ? { ...layer, cells: adjustedCells } : layer);
+        updateProject(withLayers(project, next), { adjusting: true });
     }
     function applyColorCleanup() {
         if (activeLayer.locked) {
@@ -1015,8 +1022,7 @@ export default function App() {
         // Reset controls without restoring a previous layer snapshot into the new project.
         setClipboardPattern(null);
         setCopySelectionIndices([]);
-        setAdjustments(defaultAdjustments);
-        adjustmentSessionRef.current = { layerId: null, baseCells: [] };
+        finishAdjustments();
         setEditingLayerId(null);
     }
     function startBlank(width = 52, height = 52) {
@@ -1481,8 +1487,7 @@ export default function App() {
     const countedLayers = layers.filter((layer) => layer.includeInUsage);
     useEffect(() => {
         setCopySelectionIndices([]);
-        setAdjustments(defaultAdjustments);
-        adjustmentSessionRef.current = { layerId: null, baseCells: [] };
+        finishAdjustments();
     }, [activeLayer.id, project.width, project.height]);
     const displayProject = useMemo(() => {
         if (!project.settings.showActiveLayerOnly) {
