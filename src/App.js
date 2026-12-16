@@ -554,7 +554,7 @@ export default function App() {
     const fileInputRef = useRef(null);
     const referenceInputRef = useRef(null);
     const jsonInputRef = useRef(null);
-    const autoGenerateShouldCommitRef = useRef(false);
+    const autoGenerationRef = useRef(null);
     const generationRequestRef = useRef(0);
     const importRequestRef = useRef(0);
     const latestProjectRef = useRef(null);
@@ -606,9 +606,13 @@ export default function App() {
     React.useLayoutEffect(() => {
         latestProjectRef.current = project;
     }, [project]);
+    React.useLayoutEffect(() => {
+        // Capture the project after file selection, including a simultaneous reset.
+        autoGenerationRef.current = pendingFile ? { project: latestProjectRef.current, first: true } : null;
+    }, [pendingFile]);
     function cancelGeneration() {
         generationRequestRef.current++;
-        autoGenerateShouldCommitRef.current = false;
+        autoGenerationRef.current = null;
         setIsGenerating(false);
     }
     const [pendingImageUrl, setPendingImageUrl] = useState(null);
@@ -861,10 +865,19 @@ export default function App() {
     useEffect(() => {
         if (!pendingFile)
             return;
+        // New settings invalidate a decode in progress. A manual run supersedes this timer.
+        const ticket = ++generationRequestRef.current;
+        setIsGenerating(false);
         const timer = window.setTimeout(() => {
-            const shouldCommit = autoGenerateShouldCommitRef.current;
-            autoGenerateShouldCommitRef.current = false;
-            void generateFromImage({ recordHistory: shouldCommit, automatic: true });
+            if (ticket !== generationRequestRef.current) return;
+            const session = autoGenerationRef.current;
+            if (session?.project !== project || latestProjectRef.current !== project) {
+                setNotice(language === 'zh'
+                    ? '画布或图层已改动。若要替换当前层，请点“重新生成”。'
+                    : 'Canvas or layer changed. Click Regenerate to replace the current layer.');
+                return;
+            }
+            void generateFromImage({ recordHistory: session.first });
         }, 420);
         return () => window.clearTimeout(timer);
     }, [pendingFile, convertWidth, maxColors, generationStyle, backgroundMode, tolerance, paletteMode]);
@@ -876,7 +889,9 @@ export default function App() {
         // A later edit or history change supersedes the slider's original snapshot.
         if (!adjusting && next.layers !== project.layers && adjustmentSessionRef.current.layerId !== null)
             finishAdjustments();
-        setProject({ ...next, updatedAt: new Date().toISOString() });
+        const updated = { ...next, updatedAt: new Date().toISOString() };
+        setProject(updated);
+        return updated;
     }
     function selectColor(colorId, options = {}) {
         setSelectedColorId(colorId);
@@ -1148,7 +1163,6 @@ export default function App() {
             return URL.createObjectURL(file);
         });
         resetReferenceTransform();
-        autoGenerateShouldCommitRef.current = true;
         setNotice(language === 'zh' ? `正在生成 ${file.name}...` : `Generating ${file.name}...`);
     }
     async function loadLoveFlowerExample() {
@@ -1226,8 +1240,11 @@ export default function App() {
             setNotice(text.lockedCanvasHint);
             return;
         }
-        const requestId = generationRequestRef.current + 1;
-        generationRequestRef.current = requestId;
+        if (!Number.isInteger(convertWidth) || convertWidth < 8 || convertWidth > 180) {
+            setNotice(language === 'zh' ? '请输入 8 到 180 之间的整数，图纸未更改。' : 'Enter a whole number from 8 to 180. Pattern unchanged.');
+            return;
+        }
+        const requestId = ++generationRequestRef.current;
         const targetLayerId = activeLayer.id;
         const sourceProject = project;
         const sourceLayers = layers;
@@ -1280,7 +1297,7 @@ export default function App() {
                 layers: nextLayers,
                 cells: composeVisibleCells(nextLayers, nextWidth, nextHeight),
             };
-            updateProject(nextProject);
+            autoGenerationRef.current = { project: updateProject(nextProject), first: false };
             setNotice(language === 'zh'
                 ? `${convertedColorsUsed} 色 - ${convertedTotalBeads} 颗 - 可编辑图案已生成。`
                 : `${convertedColorsUsed} colors - ${convertedTotalBeads} beads - editable pattern ready.`);

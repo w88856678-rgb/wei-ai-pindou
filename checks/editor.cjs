@@ -131,6 +131,61 @@ const { chromium } = require('playwright'),
     await page.waitForTimeout(150);
     assert.equal((await read()).width, 52);
     console.log('legacy colors, locked delete, locked crop, crop cancel/apply, reset cancel/apply OK');
+    const img = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'blue';
+      ctx.fillRect(2, 2, 12, 12);
+      return canvas.toDataURL();
+    });
+    const upload = () => page
+      .locator('input[accept*="image/png"]')
+      .first()
+      .setInputFiles({
+        name: 'fixture.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(img.split(',')[1], 'base64'),
+      });
+    await load(fixture);
+    await page.getByRole('tab', { name: '生成', exact: true }).click();
+    const width = page.locator('.generator-section [aria-label="Output width"]');
+    const run = page.locator('.regenerate-button');
+    const notice = (part) => page.waitForFunction(
+      (text) => document.querySelector('.status-section strong')?.textContent.includes(text), part,
+    );
+    const beforeImage = await read();
+    await width.fill('181');
+    await upload();
+    await notice('8 到 180');
+    await width.fill('7.5');
+    await run.click();
+    assert.deepEqual(await read(), beforeImage);
+    await width.fill('78');
+    await notice('可编辑图案已生成');
+    assert.ok((await read()).layers[0].cells.filter(Boolean).length > 1);
+    await width.fill('79');
+    await page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).width === 79, key);
+    await page.getByRole('tab', { name: /图层/ }).first().click();
+    await layerButtons.first().click();
+    await page.getByRole('tab', { name: '生成', exact: true }).click();
+    const selected = await read();
+    assert.equal(selected.activeLayerId, 'hidden');
+    await width.fill('80');
+    await notice('若要替换当前层');
+    assert.deepEqual(await read(), selected);
+    await run.click();
+    await page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).width === 80, key);
+    assert.ok((await read()).layers[1].cells.filter(Boolean).length > 1);
+    await undo.click();
+    assert.deepEqual((await read()).layers, selected.layers);
+    await undo.click();
+    assert.deepEqual((await read()).layers, beforeImage.layers);
+    await page.reload();
+    await input.waitFor({ state: 'attached' });
+    assert.deepEqual((await read()).layers, beforeImage.layers);
+    console.log('valid size edits, invalid size, layer switch, manual regenerate and undo: OK');
     // Simulate an image decoding after the user has changed projects. The pixels are generated in this fixture.
     await page.evaluate(() => {
       const Native = window.Image;
@@ -147,23 +202,7 @@ const { chromium } = require('playwright'),
         }
       };
     });
-    const img = await page.evaluate(() => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 16;
-      canvas.height = 16;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = 'blue';
-      ctx.fillRect(0, 0, 16, 16);
-      return canvas.toDataURL();
-    });
-    await page
-      .locator('input[accept*="image/png"]')
-      .first()
-      .setInputFiles({
-        name: 'fixture.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(img.split(',')[1], 'base64'),
-      });
+    await upload();
     await page.waitForFunction(() => typeof window.finishTestImage === 'function');
     await load(fixture);
     const snap = await read();
